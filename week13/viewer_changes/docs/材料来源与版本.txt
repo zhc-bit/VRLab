@@ -1,0 +1,23 @@
+第13周材料来源与版本
+
+必做方法：BlockGaussian 官方仓库 https://github.com/SunshineWYC/BlockGaussian
+固定源码提交：f2b95e286ec83bc58e6f12d8dbc38982ca82b950。
+diff-gaussian-rasterization子模块提交：9c5c2028f6fbee2be239bc4c9421ff894fe4fbe0。
+使用官方分区、逐块Gaussian训练与块边界融合；Windows兼容修改包括NumPy 1.26的np.concatenate、避免配置同文件复制、增加已有训练PSNR的日志打印。预设区域代替交互式ROI绘制。合并额外保留最外侧5米边界缓冲，减少边缘地面被裁掉的情况，内部块边界不扩张。训练算法未另写一套。
+基础每块6000步、image_scale=0.8，训练时街景约640×640，俯拍约768×432；完整参数见configs\buildings.yaml。批量1、Windows数据加载线程0，官方PyTorch SSIM回退。此教学子区域不代表论文全城市规模或论文画质、FPS指标。
+训练与查看器的CUDA近裁剪阈值均适配为0.002模型单位，即约0.2米，避免按原0.2单位裁掉20米内的几何。预编译diff_gaussian_rasterization本地版本为0.0.1；不要换回旧轮子。
+
+统一数据：MatrixCity作者公开aerial_street_fusion数据。
+仓库：https://github.com/city-super/MatrixCity
+数据：https://huggingface.co/datasets/BoDai/MatrixCity/tree/main/aerial_street_fusion
+本材料选227张（165街景、62俯拍），附标定相机，区域约260×140米。材料照片街景800×800、俯拍960×540，训练时按image_scale进一步缩放。
+初始化点云取自作者公開RGBD point_cloud_ds20/merge/Block_small.ply，并结合标定相机与可见性生成COLMAP格式的教学初始化。它不是已经训练的高斯模型，也不是学生新运行的SfM结果。来源及变换见data\matrixcity_fusion\provenance.json。
+坐标经过100米单位归一化及Y向上变换；VR显示恢复真实城市尺度。默认方向来自标定街景相机，避免初始从建筑头顶俯视。观测之外区域可能不完整，比较应使用同一区域。
+
+选做阅读：CityGaussian原版V1，https://github.com/Linketic/CityGaussian/tree/V1-original 。本材料未包含其训练环境，不把安装CityGaussian列为必做。
+
+查看器基于开源SIBR Gaussian Viewer OpenXR分支，继承课程已有摆放与普通权限连接处理，新增分块LOD读取和按头部中心距离选级别。OpenXR基础提交23a538b552aac4bdc5b936325905ac27c46a442c。修改源码在source\viewer_changes，SIBR来源说明在licenses。
+LOD三级文件在CPU预加载，需要切换时更新GPU当前绘制数据。GPU容量按原始数量预留，因此当前绘制数量减少不等同于GPU预留内存或LOD总文件大小减少。两眼共用同一组级别。
+
+运行环境：Python3.10，PyTorch2.1.2+cu121，NumPy1.26.4，Open3D0.18.0；其余版本见tools\requirements.txt。wheel仅对应Windows x64、Python3.10及此Torch版本。
+上游源码及组件许可保留在licenses和各源文件；数据条款按数据发布方原始说明。此文件不把代码许可自动推定为数据许可。
