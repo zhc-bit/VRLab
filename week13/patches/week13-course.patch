@@ -1,0 +1,79 @@
+--- a/train.py
++++ b/train.py
+@@ -160,4 +160,5 @@
+                         image_rendered = render_pkg["render"]   # [3, H, W]
+                         psnr_train_acc += psnr(image_rendered, image_gt).mean()
++                print("Block {} step {} sampled training PSNR {:.2f}".format(block_id, iteration, (psnr_train_acc/5/cfg.batch_size).item()), flush=True)
+                 if tb_writer: tb_writer.add_scalar("block_{}/train-PSNR".format(block_id), psnr_train_acc/5/cfg.batch_size, iteration)
+ 
+@@ -197,5 +198,7 @@
+     scene = Scene(cfg.scene_dirpath, evaluate=cfg.evaluate, scene_scale=cfg.scene_scale)
+     os.makedirs(cfg.output_dirpath, exist_ok=True)
+-    shutil.copy(args.config, os.path.join(cfg.output_dirpath, "config.yaml"))
++    config_target = os.path.join(cfg.output_dirpath, "config.yaml")
++    if os.path.normcase(os.path.abspath(args.config)) != os.path.normcase(os.path.abspath(config_target)):
++        shutil.copy(args.config, config_target)
+     # print("Optimization result in: {}".format(cfg.output_dirpath))
+ 
+--- a/block_fusion.py
++++ b/block_fusion.py
+@@ -77,10 +77,10 @@
+         rots_all.append(rots)
+     
+-    xyz_all = np.concat(xyz_all, axis=0)
+-    features_dc_all = np.concat(features_dc_all, axis=0)
+-    features_extra_all = np.concat(features_extra_all, axis=0)
+-    opacities_all = np.concat(opacities_all, axis=0)
+-    scales_all = np.concat(scales_all, axis=0)
+-    rots_all = np.concat(rots_all, axis=0)
++    xyz_all = np.concatenate(xyz_all, axis=0)
++    features_dc_all = np.concatenate(features_dc_all, axis=0)
++    features_extra_all = np.concatenate(features_extra_all, axis=0)
++    opacities_all = np.concatenate(opacities_all, axis=0)
++    scales_all = np.concatenate(scales_all, axis=0)
++    rots_all = np.concatenate(rots_all, axis=0)
+ 
+     print("Num points of merged scene pcd:", xyz_all.shape[0])
+@@ -128,9 +128,24 @@
+         block_gaussian = GaussianModel(sh_degree=sh_degree)
+         for block_id in range(0, num_blocks):
+-            optimized_pcd_filename = sorted(os.listdir(os.path.join(cfg.output_dirpath, "point_cloud", str(block_id))))[-1]
++            optimized_pcd_filename = "point_cloud_{:03d}.ply".format(int(cfg.iterations))
+             print(block_id, optimized_pcd_filename)
+             optimized_pcdpath = os.path.join(cfg.output_dirpath, "point_cloud", str(block_id), optimized_pcd_filename)
+             block_info = blocks_info[str(block_id)]
+             bbx = np.array(block_info["bbx"]) # [8, 3]
++            # Local teaching adapter: retain a small exterior support band.
++            # Interior partition faces remain unchanged, so bands do not overlap.
++            margin = float(getattr(cfg, "merge_boundary_margin", 0.0))
++            if not np.isfinite(margin) or margin < 0:
++                raise ValueError("merge_boundary_margin must be finite and non-negative")
++            if margin:
++                all_boxes = np.array([blocks_info[str(i)]["bbx"] for i in range(num_blocks)])
++                global_low = all_boxes.min(axis=(0, 1))
++                global_high = all_boxes.max(axis=(0, 1))
++                for axis in (0, 2):
++                    block_low, block_high = bbx[:, axis].min(), bbx[:, axis].max()
++                    low_face = np.isclose(bbx[:, axis], block_low)
++                    high_face = np.isclose(bbx[:, axis], block_high)
++                    if np.isclose(block_low, global_low[axis]): bbx[low_face, axis] -= margin
++                    if np.isclose(block_high, global_high[axis]): bbx[high_face, axis] += margin
+             W2B, x_extent, y_extent, z_extent = calculate_block_transform(bbx)
+             W2B = torch.tensor(W2B, device="cuda")
+--- a/submodules/diff-gaussian-rasterization/setup.py
++++ b/submodules/diff-gaussian-rasterization/setup.py
+@@ -17,4 +17,5 @@
+ setup(
+     name="diff_gaussian_rasterization",
++    version="0.0.1",
+     packages=['diff_gaussian_rasterization'],
+     ext_modules=[
+--- a/submodules/diff-gaussian-rasterization/cuda_rasterizer/auxiliary.h
++++ b/submodules/diff-gaussian-rasterization/cuda_rasterizer/auxiliary.h
+@@ -164,5 +164,5 @@
+ 	p_view = transformPoint4x3(p_orig, viewmatrix);
+ 
+-	if (p_view.z <= 0.2f)// || ((p_proj.x < -1.3 || p_proj.x > 1.3 || p_proj.y < -1.3 || p_proj.y > 1.3)))
++	if (p_view.z <= 0.002f)// || ((p_proj.x < -1.3 || p_proj.x > 1.3 || p_proj.y < -1.3 || p_proj.y > 1.3)))
+ 	{
+ 		if (prefiltered)
