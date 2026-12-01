@@ -1,17 +1,21 @@
 """Download, restore, and verify the course MatrixCity subset."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+from http.client import HTTPException
 import json
 from pathlib import Path, PurePosixPath
 import sys
 import tarfile
 import tempfile
-from urllib.request import urlopen
+from time import sleep
+from urllib.request import Request, urlopen
 
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 BUFFER_SIZE = 1024 * 1024
+DOWNLOAD_PART_SIZE = 16 * 1024 * 1024
 
 
 def copy_and_hash(source, destination=None):
@@ -29,6 +33,51 @@ def verify_file(path, expected):
     with path.open("rb") as source:
         if copy_and_hash(source) != expected:
             raise ValueError(f"SHA-256 or size mismatch: {path}")
+
+
+def download_part(url, path, start, end, total):
+    requested = f"bytes={start}-{end}"
+    request = Request(url, headers={"Range": requested, "Accept-Encoding": "identity"})
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=60) as source, path.open("wb") as destination:
+                if source.status != 206 or source.headers.get("Content-Range") != f"bytes {start}-{end}/{total}":
+                    raise OSError(f"Server returned an unexpected range for {requested}")
+                received = copy_and_hash(source, destination)["bytes"]
+                if received != end - start + 1:
+                    raise OSError(f"Incomplete download for {requested}: {received} bytes")
+            return path
+        except (OSError, HTTPException) as exc:
+            if attempt == 2:
+                raise OSError(f"Download failed for {requested}: {exc}") from exc
+            sleep(1 + attempt)
+
+
+def download_archive(asset, destination):
+    total = asset["bytes"]
+    print(f"Downloading {asset['name']} ({total / 1024**2:.1f} MiB)", flush=True)
+    digest = hashlib.sha256()
+    with ThreadPoolExecutor(max_workers=6) as pool, destination.open("xb") as archive:
+        parts = [
+            pool.submit(
+                download_part,
+                asset["url"],
+                destination.parent / f"part-{start}",
+                start,
+                min(start + DOWNLOAD_PART_SIZE, total) - 1,
+                total,
+            )
+            for start in range(0, total, DOWNLOAD_PART_SIZE)
+        ]
+        for part in parts:
+            path = part.result()
+            with path.open("rb") as source:
+                for block in iter(lambda: source.read(BUFFER_SIZE), b""):
+                    archive.write(block)
+                    digest.update(block)
+            path.unlink()
+        if archive.tell() != total or digest.hexdigest() != asset["sha256"]:
+            raise ValueError(f"SHA-256 or size mismatch: {asset['name']}")
 
 
 def relative_path(name):
@@ -55,10 +104,7 @@ def restore(output, local_archive):
         archive_path = local_archive
         if archive_path is None:
             archive_path = temporary / asset["name"]
-            print(f"Downloading {asset['name']} ({asset['bytes'] / 1024**2:.1f} MiB)", flush=True)
-            with urlopen(asset["url"], timeout=60) as source, archive_path.open("xb") as archive:
-                if copy_and_hash(source, archive) != fingerprint:
-                    raise ValueError(f"SHA-256 or size mismatch: {asset['name']}")
+            download_archive(asset, archive_path)
         else:
             verify_file(archive_path, fingerprint)
 

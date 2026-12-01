@@ -1,6 +1,6 @@
 # MatrixCity 第十三周训练数据
 
-从仓库根目录运行以下命令。脚本使用 Python 标准库下载 Release 附件，再核对压缩包及每个解出文件的字节数和 SHA-256。场景保存在 `week13/data/matrixcity_fusion/`。如果目录已存在，脚本会核对已有文件。下载和解包共需约 800 MiB 可用磁盘空间。 [下载矩阵城市教学子集](https://github.com/zhc-bit/VRLab/releases/download/week13-data-v1/matrixcity-week13.tar.gz)
+从仓库根目录运行以下命令。脚本使用 Python 标准库分段下载 Release 附件，自动重试传输中断的分段，再核对压缩包及每个解出文件的字节数和 SHA-256。场景保存在 `week13/data/matrixcity_fusion/`。如果目录已存在，脚本会核对已有文件。下载和解包共需约 800 MiB 可用磁盘空间。 [下载 MatrixCity 教学子集](https://github.com/zhc-bit/VRLab/releases/download/week13-data-v1/matrixcity-week13.tar.gz)
 
 ```bash
 python3 week13/tools/restore_data.py
