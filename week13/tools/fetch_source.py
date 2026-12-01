@@ -3,6 +3,7 @@
 
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 import shutil
@@ -23,6 +24,12 @@ RASTER_TAR = "https://codeload.github.com/graphdeco-inria/diff-gaussian-rasteriz
 GLM_TAR = "https://codeload.github.com/g-truc/glm/tar.gz/"
 RASTER = Path("submodules/diff-gaussian-rasterization")
 GLM = RASTER / "third_party/glm"
+PATCH_INPUT_SHA256 = {
+    "train.py": "42b71960e979961bba5dadc94e82e8320fa2a91275d8ce8460c2a956209cd106",
+    "block_fusion.py": "4096e4d9802fb48eaf3cca168ecffcbd9baa950a3ed1774928ed19ae30a08715",
+    RASTER / "setup.py": "3bc4065d0ba274aca98a68930c8897f56110bd56f17c5d04c4b66c20bdf36e71",
+    RASTER / "cuda_rasterizer/auxiliary.h": "5a3345d46acd23a85e44c214dac404f4be195d7c4c49c9effa280ba3bbb10a51",
+}
 
 # The BlockGaussian archive contains committed build products unrelated to the lab.
 BLOCK_FILES = (
@@ -117,17 +124,20 @@ def fetch_upstream(destination):
         extract_sources(raster.result(), destination / RASTER)
         extract_sources(glm.result(), destination / GLM, include=("glm", "copying.txt"))
 
-    # Some source files are stored with CRLF. Apply the patch consistently on
-    # Windows and Linux by normalizing exactly those files the patch modifies.
-    for name in (
-        "train.py", "block_fusion.py",
-        RASTER / "setup.py", RASTER / "cuda_rasterizer/auxiliary.h"
-    ):
+    # The patch records only changed lines. Verify the complete original
+    # files before applying it so the line offsets match the pinned sources.
+    for name, expected in PATCH_INPUT_SHA256.items():
         path = destination / name
-        path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+        normalized = path.read_bytes().replace(b"\r\n", b"\n")
+        if sha256(normalized).hexdigest() != expected:
+            raise ValueError(f"Unexpected pinned source content: {name}")
+        path.write_bytes(normalized)
     patch = ROOT / "patches/week13-course.patch"
     subprocess.run(
-        ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", str(patch)],
+        [
+            "git", "-c", "core.autocrlf=false", "apply",
+            "--unidiff-zero", "--whitespace=nowarn", str(patch),
+        ],
         cwd=destination,
         check=True,
     )
