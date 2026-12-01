@@ -1,0 +1,9 @@
+--- a/extlibs/CudaRasterizer/CudaRasterizer/CMakeLists.txt
++++ b/extlibs/CudaRasterizer/CudaRasterizer/CMakeLists.txt
+@@ -33 +33 @@
+-set_target_properties(CudaRasterizer PROPERTIES CUDA_ARCHITECTURES "70;75;86")
++set_target_properties(CudaRasterizer PROPERTIES CUDA_ARCHITECTURES "70;75;80;86")
+--- a/extlibs/CudaRasterizer/CudaRasterizer/cuda_rasterizer/rasterizer_impl.h
++++ b/extlibs/CudaRasterizer/CudaRasterizer/cuda_rasterizer/rasterizer_impl.h
+@@ -13,0 +14 @@
++#include <cstdint>

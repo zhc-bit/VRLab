@@ -1,0 +1,100 @@
+--- a/src/core/graphics/Window.cpp
++++ b/src/core/graphics/Window.cpp
+@@ -143 +143,4 @@
+-			if (!glfwInit())
++			#if defined(__linux__) && defined(GLFW_PLATFORM_NULL)
++            if (args.offscreen) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
++#endif
++            if (!glfwInit())
+--- a/src/core/system/Utils.cpp
++++ b/src/core/system/Utils.cpp
+@@ -275 +275 @@
+-				fs::copy_file(source, destination, boost::filesystem::copy_option::overwrite_if_exists);
++				fs::copy_file(source, destination, boost::filesystem::copy_options::overwrite_existing);
+--- a/src/core/assets/CameraRecorder.cpp
++++ b/src/core/assets/CameraRecorder.cpp
+@@ -417 +417 @@
+-		if (boost::filesystem::extension(pathFileName) == ".out")
++		if (boost::filesystem::path(pathFileName).extension().string() == ".out")
+@@ -419 +419 @@
+-		else if (boost::filesystem::extension(pathFileName) == ".lookat")
++		else if (boost::filesystem::path(pathFileName).extension().string() == ".lookat")
+@@ -421 +421 @@
+-		else if (boost::filesystem::extension(pathFileName) == ".txt")
++		else if (boost::filesystem::path(pathFileName).extension().string() == ".txt")
+--- a/src/core/view/InteractiveCameraHandler.cpp
++++ b/src/core/view/InteractiveCameraHandler.cpp
+@@ -424 +424 @@
+-				if (boost::filesystem::extension(filename) == ".out")
++				if (boost::filesystem::path(filename).extension().string() == ".out")
+@@ -655 +655 @@
+-							if (boost::filesystem::extension(selectedFile) == ".out")
++							if (boost::filesystem::path(selectedFile).extension().string() == ".out")
+@@ -657 +657 @@
+-							else if (boost::filesystem::extension(selectedFile) == ".lookat")
++							else if (boost::filesystem::path(selectedFile).extension().string() == ".lookat")
+@@ -659 +659 @@
+-							else if (boost::filesystem::extension(selectedFile) == ".txt")
++							else if (boost::filesystem::path(selectedFile).extension().string() == ".txt")
+--- a/src/core/scene/ProxyMesh.cpp
++++ b/src/core/scene/ProxyMesh.cpp
+@@ -22 +22 @@
+-		if (boost::filesystem::extension(data->meshPath()) == ".bin") {
++		if (boost::filesystem::path(data->meshPath()).extension().string() == ".bin") {
+--- a/src/core/video/FFmpegVideoEncoder.hpp
++++ b/src/core/video/FFmpegVideoEncoder.hpp
+@@ -13,0 +14 @@
++#define SIBR_NO_VIDEO_ENCODER
+@@ -86,2 +87,2 @@
+-//#define HEADLESS
+-#ifndef HEADLESS
++//#define SIBR_NO_VIDEO_ENCODER
++#ifndef SIBR_NO_VIDEO_ENCODER
+@@ -99 +100 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+@@ -105 +106 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+--- a/src/core/video/FFmpegVideoEncoder.cpp
++++ b/src/core/video/FFmpegVideoEncoder.cpp
+@@ -15 +15 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+@@ -40 +40 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+@@ -76 +76 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+@@ -102 +102 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+@@ -193 +193 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+@@ -229 +229 @@
+-#ifndef HEADLESS
++#ifndef SIBR_NO_VIDEO_ENCODER
+--- a/src/core/video/VideoUtils.hpp
++++ b/src/core/video/VideoUtils.hpp
+@@ -939,2 +939,3 @@
+-			uint mode, mode_size = 0;
+-			for (const auto & [key, val] : bins) {
++			uint mode = 0, mode_size = 0;
++			for (uint key = 0; key < bins.size(); ++key) {
++				const auto val = bins[key];
+--- a/src/projects/gaussianviewer/apps/gaussianViewer/main.cpp
++++ b/src/projects/gaussianviewer/apps/gaussianViewer/main.cpp
+@@ -230 +230,10 @@
+-	// Add views to mvm.
++	// Offline capture bypasses the GUI-dependent multi-view manager.
++if (myArgs.pathFile.get() != "" && myArgs.offscreen) {
++    generalCamera->getCameraRecorder().setViewPath(gaussianView, myArgs.dataset_path.get());
++    generalCamera->getCameraRecorder().loadPath(myArgs.pathFile.get(), usedResolution.x(), usedResolution.y());
++    glViewport(0, 0, usedResolution.x(), usedResolution.y());
++    generalCamera->getCameraRecorder().recordOfflinePath(myArgs.outPath, gaussianView, "");
++    return 0;
++}
++
++// Add views to mvm.
